@@ -103,11 +103,12 @@ Overview on site [pgxls.org](https://pgxls.org/)
 
 ### Support ### 
 
-Of course you can create an issue, I will answer all requests.  
-Also I will help to install and use the tool.  
-Welcome to discussion !  
+Feel free to [open an issue](https://github.com/PGSuite/PGXLS/issues) or [start a discussion](https://github.com/PGSuite/PGXLS/discussions) — I actively review and answer all requests.  
+Whether you need help with installation, usage, or configuration, I am ready to assist you!
 
-EMail: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)  
-Discord: [PGSuite/#pgxls](https://discord.gg/3tqBSuyXDW)
+
+
+* EMail: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)  
+* Discord: [PGSuite/#pgxls](https://discord.gg/3tqBSuyXDW)
 
 
