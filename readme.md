@@ -107,7 +107,7 @@ Of course you can create an issue, I will answer all requests.
 Also I will help to install and use the tool.  
 Welcome to discussion !  
 
-EMail: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)
+EMail: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)  
 Discord: [PGSuite/#pgxls](https://discord.gg/3tqBSuyXDW)
 
 
