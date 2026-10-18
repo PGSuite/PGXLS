@@ -107,6 +107,7 @@ Of course you can create an issue, I will answer all requests.
 Also I will help to install and use the tool.  
 Welcome to discussion !  
 
-WhatsApp: [PGSuite (+7-936-1397626)](https://wa.me/79361397626)  
-email: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)
+EMail: [support\@pgsuite.org](mailto:support@pgsuite.org?subject=PGXLS)
+Discord: [PGSuite/#pgxls](https://discord.gg/3tqBSuyXDW)
+
 
