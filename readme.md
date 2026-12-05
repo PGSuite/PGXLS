@@ -34,7 +34,7 @@ call pgxls.save_file_by_query('/tmp/top_relations_by_size.xlsx', 'select oid,rel
 
 Save file on command line 
 ```bash
-psql -Aqt -c "select pgxls.get_file_by_query('select * from pg_class')" | xxd -r -ps > pg_class.xlsx
+psql -Aqt -c "select pgxls.get_file_by_query('select * from pg_class')" | xxd -r -p > pg_class.xlsx
 ```
 
 ### Example #2 ###
@@ -69,7 +69,7 @@ select excel_top_relations_by_size();
 
 Save file on command line
 ```bash
-sql -Aqt -c "select excel_top_relations_by_size()" | xxd -r -ps > top_relations_by_size.xlsx
+psql -Aqt -c "select excel_top_relations_by_size()" | xxd -r -p > top_relations_by_size.xlsx
 ```
 
 All examples in directory [example](https://github.com/PGSuite/PGXLS/tree/main/example)

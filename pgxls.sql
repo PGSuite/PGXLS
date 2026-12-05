@@ -2,7 +2,7 @@ create schema if not exists pgxls;
 
 create or replace function pgxls.pgxls_version() returns varchar language plpgsql as $$
 begin
-  return '26.3';
+  return '26.4';
 end; $$;
 
 do $$ begin
@@ -23,6 +23,12 @@ do $$ begin
   end if;
   if to_regtype('pgxls.border_line') is null then
     create type pgxls.border_line as enum ('none', 'thin', 'thick', 'dashed', 'dotted', 'dashDot', 'dashDotDot', 'double');
+  end if;
+  if to_regtype('pgxls.border_line') is null then
+    create type pgxls.border_line as enum ('none', 'thin', 'thick', 'dashed', 'dotted', 'dashDot', 'dashDotDot', 'double');
+  end if;
+  if to_regtype('pgxls.range_function') is null then
+    create type pgxls.range_function as enum ('SUM','AVERAGE','MIN','MAX','COUNT');
   end if;
   --
   if to_regtype('pgxls._format') is null then
@@ -104,6 +110,19 @@ do $$ begin
     );  
   end if;
   --
+  if to_regtype('pgxls._formula') is null then
+    create type pgxls._formula as (
+      name varchar,
+      range_function pgxls.range_function,
+      column_begin int,
+      column_end int,
+      row_begin int,
+      row_end int,
+      value numeric,
+      cell_count int
+    );
+  end if;
+  --
   if to_regtype('pgxls.xls') is null then
     create type pgxls.xls as (
       id int,      
@@ -129,6 +148,7 @@ do $$ begin
       rows_len int,
       cells_merge_len int,
       strings_len int, 
+      formulas pgxls._formula[],
       --
       newline char,
       trace_ts timestamp
@@ -285,6 +305,7 @@ begin
   xls.cells_empty := array_fill(null::pgxls._cell, array[xls.columns_len]);
   xls.rows_len := 0;
   xls.cells_merge_len := 0;
+  xls.formulas := array[]::pgxls._formula[];
   xls.sheets_len := xls.sheets_len+1;
   xls.sheet_file_name := 'xl/worksheets/sheet'||xls.sheets_len||'.xml';
   xls.sheet_name := coalesce(name, 'Sheet '||xls.sheets_len);
@@ -886,6 +907,79 @@ begin
 end
 $$;
 
+create or replace procedure pgxls.start_formula(inout xls pgxls.xls, name varchar, range_function pgxls.range_function, column_ int default null, column_count int default 1, skip_current_row boolean default true, row_count int default null) language plpgsql as $$
+declare
+  v_formula pgxls._formula; 
+begin
+  v_formula.name           := name;
+  v_formula.range_function := range_function;
+  v_formula.column_begin   := coalesce(column_,xls.column_current);
+  if v_formula.column_begin<1 or v_formula.column_begin>xls.columns_len then 	
+  	raise exception 'PGSUITE-2004 Column % out of range [1,%]', v_formula.column_begin, xls.columns_len;
+  end if;
+  v_formula.column_end     := v_formula.column_begin + column_count - 1;
+  v_formula.row_begin      := xls.rows_len + case when skip_current_row then 1 else 0 end;
+  v_formula.row_end        := v_formula.row_begin + row_count - 1;
+  v_formula.value          := null;
+  v_formula.cell_count     := 0;
+  xls.formulas := xls.formulas || v_formula; 
+end
+$$;
+
+create or replace procedure pgxls.end_formula(inout xls pgxls.xls, name varchar) language plpgsql as $$
+declare
+  v_formula_index int := pgxls._formula_index(xls.formulas, name);
+  v_formula pgxls._formula := xls.formulas[v_formula_index];
+begin
+  v_formula.row_end := xls.rows_len; 
+  xls.formulas[v_formula_index] := v_formula;
+end
+$$;
+
+create or replace procedure pgxls.put_cell_formula(inout xls pgxls.xls, name varchar, column_ int default null, decimal_places int default null, font_size int default null, font_bold boolean default null, alignment_horizontal pgxls.alignment_horizontal default null) language plpgsql as $$
+declare
+  v_formula_index int := pgxls._formula_index(xls.formulas, name);
+  v_formula pgxls._formula := xls.formulas[v_formula_index];
+  v_cell pgxls._cell;
+  v_format int;
+  v_font int;
+begin
+  call pgxls._next_column_default(xls, column_);
+  if v_formula.row_end is null then
+    v_formula.row_end := xls.rows_len - case when column_<=v_formula.column_end then 1 else 0 end;
+    xls.formulas[v_formula_index] := v_formula;
+  end if;  
+  v_cell.type := 'f';  
+  v_cell.value := name;
+  v_cell.style := xls.columns[xls.column_current].styles[case when v_formula.range_function='COUNT' then 2 else 3 end];
+  xls.cells[xls.column_current] := v_cell;
+  if decimal_places is not null then    
+    call pgxls._add_format_code(xls, v_format, pgxls.get_format_code_numeric(decimal_places));
+    call pgxls._set_cell_style(xls, format => v_format);   
+  end if;
+  if font_size is not null or font_bold is not null then
+    v_font := xls.styles[v_cell.style].font;
+    call pgxls._add_font(xls, v_font, null, font_size, font_bold, null, null, null, null);
+    call pgxls._set_cell_style(xls, font => v_font);
+  end if;
+  if alignment_horizontal is not null is not null then
+    call pgxls._set_cell_style(xls, alignment_horizontal=>alignment_horizontal); 	
+  end if;
+end
+$$;
+
+create or replace function pgxls._formula_index(formulas pgxls._formula[], name varchar) returns int language plpgsql as $$
+declare
+  v_i int;
+begin
+  for v_i in 1..array_length(formulas, 1) loop
+    if formulas[v_i].name=name then return v_i; end if;
+  end loop;
+  raise exception 'PGSUITE-2008 Formula not found (name=%)', quote_literal(name);
+end
+$$;
+
+
 
 create or replace procedure pgxls._build_file(inout xls pgxls.xls) language plpgsql as $$
 declare 
@@ -1058,10 +1152,38 @@ declare
   v_line_count int; 
   v_row_height int := 0;
   v_cell_height int;
+  v_cell_formula varchar;
+  v_formula_index int;
+  v_formula pgxls._formula;
 begin
   for v_column in 1..xls.columns_len loop
     v_cell := xls.cells[v_column];
     continue when v_cell is null;
+    if v_cell.type='f' then 
+      call pgxls._build_file$xl_worksheets_sheet_cell_formula(xls, v_cell, v_cell_formula);
+    else
+      v_cell_formula := '';
+    end if;
+    for v_formula_index in 1..cardinality(xls.formulas) loop
+      v_formula := xls.formulas[v_formula_index];
+      if v_formula.column_begin>v_column or v_formula.column_end<v_column or v_formula.row_begin>xls.rows_len or v_formula.row_end<xls.rows_len then continue; end if;
+      if v_cell.type='f' then 
+          raise exception 'PGSUITE-2009 Link to unprocessed formula (name=%, column=%)', quote_literal(v_formula.name), v_column;
+      end if; 
+      if v_cell.type!='n' or v_cell.value='' then continue; end if;
+      if v_formula.range_function='AVERAGE' then
+        v_formula.value := coalesce(v_formula.value,0) + v_cell.value::numeric;
+        v_formula.cell_count := v_formula.cell_count + 1;
+      else  
+        v_formula.value := case
+         when v_formula.range_function='SUM'   then coalesce(v_formula.value,0) + v_cell.value::numeric
+         when v_formula.range_function='MAX'   then greatest(v_formula.value,v_cell.value::numeric)
+         when v_formula.range_function='MIN'   then least(v_formula.value,v_cell.value::numeric)
+         when v_formula.range_function='COUNT' then coalesce(v_formula.value,0) + 1
+         end;
+      end if;
+      xls.formulas[v_formula_index] := v_formula;
+    end loop;    
     if xls.row_height is null then
       v_style := xls.styles[xls.cells[v_column].style];
       v_font_size := xls.fonts[v_style.font].size;
@@ -1079,14 +1201,14 @@ begin
         v_row_height := v_cell_height;
       end if;
     end if; 
-    if v_cell.type='s' and v_cell.value!=''  then   
+    if v_cell.type='s' and v_cell.value!='' then   
       call pgxls._temp_zip_file_append(xls.id, 'xl/sharedStrings.xml', 2, 
         '  <si>'||xmlelement(name "t", xmlattributes('preserve' as "xml:space"), v_cell.value)||'</si>'||xls.newline	
       );    
       v_cell.value := xls.strings_len;
       xls.strings_len := xls.strings_len+1;
-    end if;     
-    v_body := v_body || '      <c r="'||xls.columns[v_column].name||xls.rows_len||'" s="'||v_cell.style||'" t="'||v_cell.type||'"><v>'||v_cell.value||'</v></c>'||xls.newline;
+    end if;
+    v_body := v_body || '      <c r="'||xls.columns[v_column].name||xls.rows_len||'" s="'||v_cell.style||'" t="'||v_cell.type||'">'||v_cell_formula||'<v>'||v_cell.value||'</v></c>'||xls.newline;     
   end loop;
   call pgxls._temp_zip_file_append(xls.id, xls.sheet_file_name, 2, 
     '    <row r="'||xls.rows_len||'" customFormat="false" customHeight="'||(xls.row_height is not null or v_row_height>0)||'" ht="'||coalesce(xls.row_height,v_row_height)||'" hidden="false" outlineLevel="0" collapsed="false">'||xls.newline||  
@@ -1095,6 +1217,23 @@ begin
   );
   xls.cells := null;
   xls.row_height := null;
+end
+$$;
+
+create or replace procedure pgxls._build_file$xl_worksheets_sheet_cell_formula(inout xls pgxls.xls, inout cell pgxls._cell, inout cell_formula varchar) language plpgsql as $$
+declare
+  v_formula_index int := pgxls._formula_index(xls.formulas, cell.value);
+  v_formula pgxls._formula := xls.formulas[v_formula_index];
+begin
+  cell.type := 'n';
+  cell.value := coalesce(
+    case
+      when v_formula.range_function='AVERAGE' and v_formula.cell_count>0 then v_formula.value / v_formula.cell_count
+      else v_formula.value
+    end::varchar,
+  '');
+  cell_formula := '<f aca="false">'||v_formula.range_function||'('||xls.columns[v_formula.column_begin].name||v_formula.row_begin||':'||xls.columns[v_formula.column_end].name||v_formula.row_end||')</f>';
+  xls.formulas := array_remove(xls.formulas, v_formula);
 end
 $$;
 

@@ -8,7 +8,7 @@ begin
   -- Add the first required sheet named "Styles" with one column of 30 characters wide
   call pgxls.add_sheet(xls, array[30], name=>'Styles');
   -- Set value and style of cell through universal procedure
-  call pgxls.put_cell(xls, 'Example full'::text, font_name=>'Times New Roman', font_size=>24, font_color=>'FF0000');
+  call pgxls.put_cell(xls, 'Example format'::text, font_name=>'Times New Roman', font_size=>24, font_color=>'FF0000');
   -- Set value and style of cell through base procedures
   call pgxls.add_row(xls, 2);
   call pgxls.put_cell_timestamp(xls, now()::timestamp);
